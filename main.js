@@ -1,5 +1,7 @@
 const qrcode = require("qrcode-terminal");
 const readline = require("readline");
+const fs = require("fs");
+const path = require("path");
 const { Client, LocalAuth } = require("whatsapp-web.js");
 
 const client = new Client({
@@ -45,6 +47,40 @@ client.once("ready", () => {
 });
 
 client.on("message", async (msg) => {
+  // Handle media saving
+  if (msg.hasMedia) {
+    try {
+      const media = await msg.downloadMedia();
+      if (media) {
+        // Determine folder based on mimetype
+        let folder = "documents";
+        if (media.mimetype.startsWith("image/")) folder = "images";
+        else if (media.mimetype.startsWith("video/")) folder = "videos";
+        else if (media.mimetype.startsWith("audio/")) folder = "audio";
+
+        // Ensure folder exists
+        const mediaDir = path.join(__dirname, folder);
+        if (!fs.existsSync(mediaDir)) {
+          fs.mkdirSync(mediaDir, { recursive: true });
+        }
+
+        // Generate filename
+        const extension = media.mimetype.split("/")[1].split(";")[0];
+        const filename = `${folder.slice(0, -1)}_${Date.now()}.${extension}`;
+        const filepath = path.join(mediaDir, filename);
+
+        // Save file
+        fs.writeFileSync(filepath, media.data, "base64");
+        console.log(`${folder} saved: ${filename}`);
+
+        // Confirm to sender
+        await msg.reply(`${folder.charAt(0).toUpperCase() + folder.slice(1, -1)} saved!`);
+      }
+    } catch (error) {
+      console.error("Failed to save media:", error.message);
+    }
+  }
+
   // !send command - send message to another number
   if (msg.body.startsWith("!send ")) {
     const parts = msg.body.slice(6).trim().split(" ");
